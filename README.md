@@ -10,9 +10,9 @@
 Install the package with `xpip`:
 
 ```xsh
-xpip install xontrib-brexp
+xpip install -U git+https://github.com/Alex-V69/xontrib-brexp
 # or from GitHub:
-xpip install -U git+[https://github.com/Alex-V69/xontrib-brexp](https://github.com/Alex-V69/xontrib-brexp)
+xpip install xontrib-brexp
 ```
 
 Then load it in your `xonsh` configuration (`~/.xonshrc`):
