@@ -29,6 +29,8 @@ bracex = None
 expand_brace_string = None
 engine_expand = None
 datetime = None
+_HISTORY_APPEND_PATCH = None
+_TRANSFORM_STATE = None
 
 
 def load_env(**kwargs):
@@ -416,6 +418,7 @@ def translate(text, o=O):
 
 @events.on_transform_command
 def main(cmd, **_):
+    transform_state = _track_transform_input(cmd)
     lst_cmd = XSH.env.get("XONTRIB_BREXP_STATE_LST_CMD")
     lst_result = XSH.env.get("XONTRIB_BREXP_STATE_LST_RESULT")
     cmds = XSH.env.get(
@@ -431,6 +434,7 @@ def main(cmd, **_):
             if DEBUG:
                 with open(DEBUG, "a") as f:
                     print(f"{lst_result=}\n", file=f)
+            _record_transform(transform_state, cmd, lst_result)
             return lst_result
         # (lst_cmd != cmd and lst_result is not None)
         else:
@@ -453,7 +457,7 @@ def main(cmd, **_):
                 with open(DEBUG, "a") as f:
                     print(f"{result=}\n", file=f)
 
-            _disable_history()
+            _record_transform(transform_state, cmd, result)
             return result
 
         # else
@@ -544,18 +548,102 @@ def main(cmd, **_):
 
         XSH.env.update(XONTRIB_BREXP_STATE_LST_CMDS=cmds)
 
-        _disable_history()
+        _record_transform(transform_state, cmd, result)
         return result
 
 
-def _disable_history():
-    """
-    if history is enabled disables it and sets state
-    """
-    hist = XSH.history
-    if hist.remember_history:
-        XSH.env.update(XONTRIB_BREXP_STATE_RESTORE_HISTORY=True)
-        hist.remember_history = False
+def _track_transform_input(cmd):
+    global _TRANSFORM_STATE
+
+    if _TRANSFORM_STATE is None:
+        _TRANSFORM_STATE = {
+            "original_cmd": cmd,
+            "last_cmd": cmd,
+            "input_by_output": {},
+            "expanded": False,
+        }
+        return _TRANSFORM_STATE
+
+    state = _TRANSFORM_STATE
+    if state["last_cmd"] != cmd:
+        state["input_by_output"][cmd] = state["last_cmd"]
+    state["last_cmd"] = cmd
+    return state
+
+
+def _record_transform(state, input_cmd, output_cmd):
+    if input_cmd != output_cmd:
+        state["input_by_output"][output_cmd] = input_cmd
+        state["expanded"] = True
+    state["last_cmd"] = output_cmd
+
+
+def _resolve_original_command(command, state):
+    seen = set()
+    while command in state["input_by_output"] and command not in seen:
+        seen.add(command)
+        command = state["input_by_output"][command]
+    if command != state["original_cmd"]:
+        return state["original_cmd"]
+    return command
+
+
+@events.on_precommand
+def _capture_history_input(cmd, **_):
+    state = _TRANSFORM_STATE
+    if state is None or not state["expanded"]:
+        return
+
+    if state["last_cmd"] != cmd:
+        state["input_by_output"][cmd] = state["last_cmd"]
+    original_cmd = _resolve_original_command(cmd, state)
+    _preserve_history_input(original_cmd)
+
+
+def _preserve_history_input(original_cmd):
+    global _HISTORY_APPEND_PATCH
+
+    history = XSH.history
+    if history is None or not history.remember_history:
+        return
+
+    if (
+        _HISTORY_APPEND_PATCH is not None
+        and _HISTORY_APPEND_PATCH["history"] is history
+        and _HISTORY_APPEND_PATCH["original_cmd"] == original_cmd
+    ):
+        return
+
+    _restore_history_append()
+    append = history.append
+    patch = {
+        "history": history,
+        "append": append,
+        "original_cmd": original_cmd,
+    }
+
+    def append_original_input(command):
+        _restore_history_append()
+        command = command.copy()
+        command["inp"] = patch["original_cmd"]
+        return append(command)
+
+    patch["wrapper"] = append_original_input
+    history.append = append_original_input
+    _HISTORY_APPEND_PATCH = patch
+
+
+def _restore_history_append():
+    global _HISTORY_APPEND_PATCH
+
+    if _HISTORY_APPEND_PATCH is None:
+        return
+
+    patch = _HISTORY_APPEND_PATCH
+    history = patch["history"]
+    if history.append is patch["wrapper"]:
+        history.append = patch["append"]
+    _HISTORY_APPEND_PATCH = None
 
 
 # @events.on_pre_prompt - doesn't work here!
@@ -563,14 +651,14 @@ def _disable_history():
 @events.on_pre_prompt_format
 def _on_postcommand(**kw):
     """
-    resets state and enables history again after prompt returns
+    resets expansion state and pending history interception
     """
+    global _TRANSFORM_STATE
+
+    _restore_history_append()
+    _TRANSFORM_STATE = None
     XSH.env.update(XONTRIB_BREXP_STATE_LST_RESULT=None)
     # XSH.env.update(XONTRIB_BREXP_STATE_LST_CMD=None)
-
-    if XSH.env.get("XONTRIB_BREXP_STATE_RESTORE_HISTORY"):
-        XSH.history.remember_history = True
-        XSH.env.update(XONTRIB_BREXP_STATE_RESTORE_HISTORY=False)
 
 
 # @events.on_pre_cmdloop and @events.on_post_init
@@ -582,6 +670,10 @@ def _on_post_init(**kw):
     loads settings from config and
     resets state in nested sessions
     """
+    global _TRANSFORM_STATE
+
+    _restore_history_append()
+    _TRANSFORM_STATE = None
     XSH.env.update(XONTRIB_BREXP_STATE_LST_RESULT=None)
     # XSH.env.update(XONTRIB_BREXP_STATE_LST_CMD=None)
 
@@ -592,20 +684,24 @@ def _on_post_init(**kw):
             print("", end="", file=f)
 
 
-# These don't fire after exception:
-# @events.on_precommand
-# @events.on_postcommand
-
-
-# These fire after exception:
-# @events.on_pre_prompt_format
-# @events.on_pre_prompt
-
-
-def _on_precommand(cmd):
+def _on_precommand_debug(cmd):
     with open(DEBUG, "a") as f:
         print(f"@events.on_precommand {cmd=}\n{'=' * 60}", file=f)
 
 
 if DEBUG:
-    XSH.builtins.events.on_precommand(_on_precommand)
+    XSH.builtins.events.on_precommand(_on_precommand_debug)
+
+
+def _unload_xontrib_(xsh):
+    global _TRANSFORM_STATE
+
+    _restore_history_append()
+    _TRANSFORM_STATE = None
+    events.on_transform_command.discard(main)
+    events.on_precommand.discard(_capture_history_input)
+    events.on_pre_prompt_format.discard(_on_postcommand)
+    events.on_pre_cmdloop.discard(_on_post_init)
+    events.on_precommand.discard(_on_precommand_debug)
+    if xsh.env is not None:
+        xsh.env.update(XONTRIB_BREXP_STATE_LST_RESULT=None)

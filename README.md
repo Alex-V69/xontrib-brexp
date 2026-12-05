@@ -147,8 +147,6 @@ len([ !"<a:z>!", ])
   my_collection = {foo, bar, baz}
   ```
 
- * **Missing history entries:** Present implementation disables history before it returns the expansion result (if there was something to expand) and re-enables it later. It is not completely intended. It should remove the expansion result only - not the original command. If you know an elegant solution to this problem, please let me know or submit a PR.
-
 ## Development
 Contributions, bug reports, and suggestions on project structure and best development practices are very welcome—this is my first open-source release, so constructive feedback is always appreciated.
 

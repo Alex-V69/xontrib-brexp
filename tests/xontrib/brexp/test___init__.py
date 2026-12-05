@@ -4,7 +4,7 @@ import pytest
 # sys.path.insert(0, os.path.dirname(__file__))
 from xonsh.built_ins import XSH
 
-from xontrib.brexp import load_env
+from xontrib.brexp import _on_postcommand, load_env
 from xontrib.brexp import main as brexp_fn
 
 # if not XSH.env:
@@ -30,6 +30,7 @@ def setup_xonsh_env():
 
     yield
 
+    _on_postcommand()
     if XSH.env:
         XSH.env["XONTRIB_BREXP_STATE_LST_RESULT"] = None
 
