@@ -141,11 +141,7 @@ len([ !"<a:z>!", ])
   bar = "mystr2"
   baz = "mystr3"
 
-  my_collection = {
-      foo,
-      bar,
-      baz,
-  }  # SyntaxError when submitted interactively with brexp active
+  my_collection = {foo,bar,baz}  # SyntaxError when submitted interactively with brexp active
 
   # Add spaces after commas to avoid collision:
   my_collection = {foo, bar, baz}
