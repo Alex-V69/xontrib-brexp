@@ -39,4 +39,5 @@ jobs:
     - name: Run tests
       run: |
         uv run xonsh -c "xontrib load brexp"
-        uv run pytest
+        xpython -m pytest
+        # uv run pytest
