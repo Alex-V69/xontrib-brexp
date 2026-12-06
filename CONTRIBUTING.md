@@ -33,7 +33,7 @@ xpython -m pytest
 
 ## Making changes
 
-Fork the repository and branch from dev: `git checkout -b <type>/<short-description>`
+Fork the repository and branch from dev: `git checkout -b \<type>/\<short-description>`
 where <type> is one of feat (or feature), bugfix, or hotfix.
 
 Keep changes focused and touch only the files needed for the task.
@@ -46,11 +46,11 @@ Add or update tests for your changes, and update documentation when behavior cha
 
 ## Before opening a pull request, run:
 
-Formatting: `ruff format`
-
-Linting: `ruff check`
-
-Tests: `xpython -m pytest`
+```sh
+ruff format
+ruff check
+xpython -m pytest
+```
 
 ## Opening a pull request
 
