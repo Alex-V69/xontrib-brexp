@@ -242,6 +242,76 @@ def match_quoted_string(text, idx):
     return None
 
 
+def merge_tokens(toks: list, o=O) -> list:
+    """Merge each 'normal' or 'quoted' element
+    into a single 'normal' element.
+    If expansion is possible, return merged result, else return None.
+    """
+    result = []
+    brace_els = []
+    q_prefix = set()
+    elements_to_find = [o.l_brace, o.comma, o.seq, o.r_brace]
+    for e in toks:
+        # [TODO] I don't think it's ever possible to have a 'comment' here.
+        if e[1] == "comment":
+            result.append(e)
+        elif e[1] == "quoted":
+            quoted = e[0]
+            for i, c in enumerate(quoted):  # ruff: ignore[B007]
+                if c not in "\"'":
+                    q_prefix |= set(c)
+                    continue
+                break
+            prefixless = quoted[i:]
+            i = 1
+            while quoted[i] in "\"'" and quoted[i] == quoted[-(i + 1)]:
+                assert i <= 3
+                i += 1
+                if i >= 3:
+                    break
+            unquoted = prefixless[i:-i]
+            brace_els.append((unquoted, "unquoted"))
+        else:
+            length = len(e[0])
+            index = 0
+            while index < length:
+                char = e[0][index]
+                if len(elements_to_find) == 4:
+                    if char == o.l_brace:
+                        del elements_to_find[0]
+                elif len(elements_to_find) == 1:
+                    if char == o.r_brace:
+                        del elements_to_find[0]
+                else:
+                    if char == o.comma:
+                        del elements_to_find[:-1]
+                    elif length >= 4 + len(o.seq):
+                        seq_start = e[0].find(o.seq)
+                        if (
+                            seq_start != -1
+                            and seq_start >= 2
+                            and len(e[0][seq_start + o.seq_len :]) >= 2
+                            and e[0][-1] == o.r_brace
+                        ):
+                            elements_to_find = []
+                            break
+                index += 1
+            brace_els.append(e)
+
+    if elements_to_find:
+        return None
+    else:
+        merged = "".join(q_prefix)
+        merged = '"' + merged
+        for e in brace_els:
+            merged = merged + e[0]
+        merged = merged + '"'
+        # [TODO] remove along with the 'comment' for-branch
+        assert len(result) == 0
+        result.append((merged, "normal"))
+    return result
+
+
 def tokenize_command(text, options=O):
     """
     Splits command into words, respecting quotes, comments,
@@ -300,13 +370,18 @@ def tokenize_command(text, options=O):
     return words
 
 
+NORM = string.digits + string.ascii_letters
+
+
 def encode(s: str, o=O):
     if len(s) == 1:
         if o.engine == "bracex":
+            # SPECIAL = "_{}.,\\"
             if s in SPECIAL:
                 return f"_{ord(s)}_"
             return s
         else:
+            # NORM = string.digits + string.ascii_letters
             if s in NORM:
                 return s
             return f"_{ord(s)}_"
@@ -483,20 +558,36 @@ def main(cmd, **_):
     final_tokens = []
     transformed = False
 
+    # for each list in words
     for word_segments in words:
+        # each comment tuple has its own list even if it was
+        # directly adjacent to a tuple of another type, hence len == 1.
         if len(word_segments) == 1 and word_segments[0][1] == "comment":
             final_tokens.append(word_segments[0][0])
             continue
 
-        if not any(
-            o.l_brace in seg[0] and o.r_brace in seg[0]
-            for seg in word_segments
-            if seg[1] != "quoted"
-        ):
-            final_tokens.append("".join(seg[0] for seg in word_segments))
-            continue
+        ##############################################################
+        # Merge together 'normal' tokens that don't have 'l_brace' or
+        # 'r_brace' in them. Also add a joint 'comment' if any.
+        # if not any(
+        #     o.l_brace in seg[0] and o.r_brace in seg[0]
+        #     for seg in word_segments
+        #     if seg[1] != "quoted"
+        # ):
+        #     final_tokens.append("".join(seg[0] for seg in word_segments))
+        #     continue
+        # Looks like this condition can never be True or have more than
+        # 1 element.
+        ##############################################################
+
+        if len(word_segments) > 1:
+            merged = merge_tokens(word_segments, o=o)
+            if merged is not None:
+                word_segments = merged
 
         segment_options = []
+        # loop here is still needed since some lists can have more than one
+        # element, e.g.: "quoted""quoted" or normal"quoted"
         for text, stype in word_segments:
             if stype == "comment" or stype == "quoted":
                 segment_options.append([text])

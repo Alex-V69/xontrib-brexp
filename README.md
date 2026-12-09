@@ -161,10 +161,8 @@ pre-commit autoupdate
 
 # You must have pre-commit package manager installed for the commands above to work. Install it if you don't have it yet:
 pipx install pre-commit
-
 # or:
 uv tool install pre-commit
-
 # or use your system package manager, e.g.:
 sudo dnf install pre-commit
 ```
