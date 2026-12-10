@@ -110,7 +110,7 @@ To use an external engine such as `bracex`, install it in the same environment:
 ## More Examples
 
 <details>
-<summary>Click to expand additional examples</summary>
+<summary>Show</summary>
 
 ```xsh
  len([ \"{a..z}\", ])
