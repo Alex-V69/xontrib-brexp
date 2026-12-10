@@ -12,6 +12,7 @@ Features:
 import string
 import subprocess
 import sys
+from pprint import pformat as ppfmt
 
 from xonsh.built_ins import XSH
 from xonsh.events import events
@@ -19,7 +20,7 @@ from xonsh.events import events
 from xontrib.brexp.lib import Options, SizedDict
 
 __all__ = ()
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 DEBUG = ""
 NORM = string.digits + string.ascii_letters
@@ -242,76 +243,6 @@ def match_quoted_string(text, idx):
     return None
 
 
-def merge_tokens(toks: list, o=O) -> list:
-    """Merge each 'normal' or 'quoted' element
-    into a single 'normal' element.
-    If expansion is possible, return merged result, else return None.
-    """
-    result = []
-    brace_els = []
-    q_prefix = set()
-    elements_to_find = [o.l_brace, o.comma, o.seq, o.r_brace]
-    for e in toks:
-        # [TODO] I don't think it's ever possible to have a 'comment' here.
-        if e[1] == "comment":
-            result.append(e)
-        elif e[1] == "quoted":
-            quoted = e[0]
-            for i, c in enumerate(quoted):  # ruff: ignore[B007]
-                if c not in "\"'":
-                    q_prefix |= set(c)
-                    continue
-                break
-            prefixless = quoted[i:]
-            i = 1
-            while quoted[i] in "\"'" and quoted[i] == quoted[-(i + 1)]:
-                assert i <= 3
-                i += 1
-                if i >= 3:
-                    break
-            unquoted = prefixless[i:-i]
-            brace_els.append((unquoted, "unquoted"))
-        else:
-            length = len(e[0])
-            index = 0
-            while index < length:
-                char = e[0][index]
-                if len(elements_to_find) == 4:
-                    if char == o.l_brace:
-                        del elements_to_find[0]
-                elif len(elements_to_find) == 1:
-                    if char == o.r_brace:
-                        del elements_to_find[0]
-                else:
-                    if char == o.comma:
-                        del elements_to_find[:-1]
-                    elif length >= 4 + len(o.seq):
-                        seq_start = e[0].find(o.seq)
-                        if (
-                            seq_start != -1
-                            and seq_start >= 2
-                            and len(e[0][seq_start + o.seq_len :]) >= 2
-                            and e[0][-1] == o.r_brace
-                        ):
-                            elements_to_find = []
-                            break
-                index += 1
-            brace_els.append(e)
-
-    if elements_to_find:
-        return None
-    else:
-        merged = "".join(q_prefix)
-        merged = '"' + merged
-        for e in brace_els:
-            merged = merged + e[0]
-        merged = merged + '"'
-        # [TODO] remove along with the 'comment' for-branch
-        assert len(result) == 0
-        result.append((merged, "normal"))
-    return result
-
-
 def tokenize_command(text, options=O):
     """
     Splits command into words, respecting quotes, comments,
@@ -327,11 +258,16 @@ def tokenize_command(text, options=O):
             if current_word_segments:
                 words.append(current_word_segments)
                 current_word_segments = []
-            while i < n and text[i].isspace() and text[i] != "\n":
+            # while i < n and text[i].isspace() and text[i] != "\n":
+            #     i += 1
+            # if i < n and text[i] == "\n":
+            #     words.append([("\n", "normal")])
+            #     i += 1
+            # continue
+            start = i
+            while i < n and text[i].isspace():
                 i += 1
-            if i < n and text[i] == "\n":
-                words.append([("\n", "normal")])
-                i += 1
+            words.append([(text[start:i], "space")])
             continue
 
         if text[i] == "#":
@@ -489,6 +425,88 @@ def translate(text, o=O):
     return "".join(mtext)
 
 
+def merge_tokens(toks: list, o=O) -> list:
+    """Merge each 'normal' or 'quoted' element
+    into a single 'normal' element.
+    If expansion is possible, return merged result, else return None.
+    """
+    result = []
+    brace_els = []
+    q_prefix = set()
+    elements_to_find = set((o.l_brace, o.comma, o.seq, o.r_brace))
+    for e in toks:
+        # [TODO] I don't think it's ever possible to have a 'comment' here.
+        if e[1] == "comment":
+            result.append(e)
+        elif e[1] == "quoted":
+            quoted = e[0]
+            for i, c in enumerate(quoted):  # ruff: ignore[B007]
+                if c not in "\"'":
+                    q_prefix |= set(c)
+                    continue
+                break
+            prefixless = quoted[i:]
+            i = 1
+            while quoted[i] in "\"'" and quoted[i] == quoted[-(i + 1)]:
+                assert i <= 3
+                i += 1
+                if i >= 3:
+                    break
+            unquoted = prefixless[i:-i]
+            brace_els.append((unquoted, "unquoted"))
+        else:
+            length = len(e[0])
+            index = 0
+            while index < length:
+                char = e[0][index]
+                if char == o.escape:
+                    index += 2
+                    continue
+                elif len(elements_to_find) == 4:
+                    if char == o.l_brace:
+                        elements_to_find = elements_to_find - set(
+                            (o.l_brace,)
+                        )
+                elif 3 > len(elements_to_find) > 0:
+                    if char == o.r_brace:
+                        elements_to_find = elements_to_find - set(
+                            (o.r_brace,)
+                        )
+                elif 4 > len(elements_to_find) > 1:
+                    if char == o.comma:
+                        elements_to_find = elements_to_find - set(
+                            (o.comma,)
+                        )
+                    elif length >= 4 + len(o.seq):
+                        seq_start = e[0].find(o.seq)
+                        if (
+                            seq_start != -1
+                            and seq_start >= 2
+                            and len(e[0][seq_start + o.seq_len :]) >= 2
+                        ):
+                            elements_to_find = elements_to_find - set(
+                                (o.seq,)
+                            )
+                            index += o.seq_len
+                            continue
+                index += 1
+            brace_els.append(e)
+
+    if elements_to_find and elements_to_find & set((o.l_brace, o.r_brace)):
+        return None
+    else:
+        merged = "".join(q_prefix)
+        # merged = '"' + merged
+        merged = merged + '"'
+        for e in brace_els:
+            merged = merged + e[0]
+        merged = merged + '"'
+        # [TODO] remove along with the 'comment' for-branch
+        assert len(result) == 0
+        result.append((merged, "normal"))
+    return result
+
+
 @events.on_transform_command
 def main(cmd, **_):
     lst_cmd = XSH.env.get("XONTRIB_BREXP_STATE_LST_CMD")
@@ -499,7 +517,7 @@ def main(cmd, **_):
     if DEBUG:
         with open(DEBUG, "a") as f:
             print(datetime.datetime.now(), file=f)
-            print(f"{cmd=}\n{cmds=}", file=f)
+            print(f"cmd: {ppfmt(cmd)}\ncmds: {ppfmt(cmds)}", file=f)
 
     if lst_result:
         if lst_cmd == cmd:
@@ -549,20 +567,35 @@ def main(cmd, **_):
         return None
 
     assert lst_result is None
+
+    ###############################################################
+    # Stop and exit if '!' goes before a brace expansion candidate.
+    ix = cmd.find("!")
+    if ix != -1:
+        found = True
+        for c in cmd[: ix + 2]:
+            if c in "\"'([":
+                found = False
+        if found is True:
+            return None
+    ###############################
+
     words = tokenize_command(cmd, options=o)
 
     if DEBUG:
         with open(DEBUG, "a") as f:
-            print(f"tokenize_output:\n{words}\n", file=f)
+            print(f"tokenize_output:\n{ppfmt(words)}\n", file=f)
 
     final_tokens = []
     transformed = False
-
     # for each list in words
     for word_segments in words:
         # each comment tuple has its own list even if it was
         # directly adjacent to a tuple of another type, hence len == 1.
         if len(word_segments) == 1 and word_segments[0][1] == "comment":
+            final_tokens.append(word_segments[0][0])
+            continue
+        if len(word_segments) == 1 and word_segments[0][1] == "space":
             final_tokens.append(word_segments[0][0])
             continue
 
@@ -586,8 +619,6 @@ def main(cmd, **_):
                 word_segments = merged
 
         segment_options = []
-        # loop here is still needed since some lists can have more than one
-        # element, e.g.: "quoted""quoted" or normal"quoted"
         for text, stype in word_segments:
             if stype == "comment" or stype == "quoted":
                 segment_options.append([text])
@@ -616,14 +647,21 @@ def main(cmd, **_):
                                     file=f,
                                 )
 
-                    segment_options.append(decoded)
+                    # segment_options.append(decoded)
+                    segment_options.append([" ".join(decoded)])
                 else:
                     segment_options.append([text])
 
+        if DEBUG:
+            with open(DEBUG, "a") as f:
+                print(
+                    f"segment_options: {ppfmt(segment_options)}\n", file=f
+                )
         final_tokens.extend(segment_options[0])
 
     if transformed:
-        result = " ".join(final_tokens)
+        # result = " ".join(final_tokens)
+        result = "".join(final_tokens)
 
         if DEBUG:
             with open(DEBUG, "a") as f:
@@ -694,8 +732,9 @@ def _on_post_init(**kw):
 
 
 def _on_precommand(cmd):
-    with open(DEBUG, "a") as f:
-        print(f"@events.on_precommand {cmd=}\n{'=' * 60}", file=f)
+    if DEBUG:
+        with open(DEBUG, "a") as f:
+            print(f"@events.on_precommand {cmd=}\n{'=' * 60}", file=f)
 
 
 if DEBUG:

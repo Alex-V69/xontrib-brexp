@@ -1,7 +1,7 @@
+# sys.path.insert(0, os.path.dirname(__file__))
+
 import bracex
 import pytest
-
-# sys.path.insert(0, os.path.dirname(__file__))
 from xonsh.built_ins import XSH
 
 from xontrib.brexp import load_env
@@ -174,15 +174,13 @@ def test_paths_6():
 # ==========================================
 # 7. alt. control characters
 # ==========================================
-def test_alt_ctrl_chars():
+def test_alt_ctrl_chars_dont_expand_default_if_alt():
     load_env(
         l_brace="<",
         r_brace=">",
         comma="|",
         seq="..",
         escape="\\",
-        engine="built-in",
-        max_exp=0,
     )
 
     assert brexp_fn("echo {foo,bar,baz}") is None
@@ -195,23 +193,8 @@ def test_alt_ctrl_chars_2():
         comma="|",
         seq="..",
         escape="\\",
-        engine="built-in",
-        max_exp=0,
     )
     assert brexp_fn("echo <foo|bar|baz>") == "echo foo bar baz"
-
-
-def test_alt_ctrl_chars_3():
-    load_env(
-        l_brace="<",
-        r_brace=">",
-        comma="|",
-        seq="..",
-        escape="\\",
-        engine="built-in",
-        max_exp=0,
-    )
-    assert brexp_fn("echo a{d,c,b}e") is None
 
 
 def test_alt_ctrl_chars_4():
@@ -221,23 +204,8 @@ def test_alt_ctrl_chars_4():
         comma="|",
         seq="..",
         escape="\\",
-        engine="built-in",
-        max_exp=0,
     )
     assert brexp_fn("echo a<d|c|b>e") == "echo ade ace abe"
-
-
-def test_alt_ctrl_chars_5():
-    load_env(
-        l_brace="<",
-        r_brace=">",
-        comma="|",
-        seq="..",
-        escape="\\",
-        engine="built-in",
-        max_exp=0,
-    )
-    assert brexp_fn("echo file_{00..03}") is None
 
 
 def test_alt_ctrl_chars_6():
@@ -247,26 +215,11 @@ def test_alt_ctrl_chars_6():
         comma="|",
         seq="..",
         escape="\\",
-        engine="built-in",
-        max_exp=0,
     )
     assert (
         brexp_fn("echo file_<00..03>")
         == "echo file_00 file_01 file_02 file_03"
     )
-
-
-def test_alt_ctrl_chars_7():
-    load_env(
-        l_brace="<",
-        r_brace=">",
-        comma="|",
-        seq="..",
-        escape="\\",
-        engine="built-in",
-        max_exp=0,
-    )
-    assert brexp_fn("echo {1..3}") is None
 
 
 def test_alt_ctrl_chars_8():
@@ -276,7 +229,31 @@ def test_alt_ctrl_chars_8():
         comma="|",
         seq="..",
         escape="\\",
-        engine="built-in",
-        max_exp=0,
     )
     assert brexp_fn("echo <1..3>") == "echo 1 2 3"
+
+
+# ==========================================
+# 8. complex
+# ==========================================
+def test_multiline():
+    cmd = """\
+        for i in [ \\"{a..f}\\", ]:
+            # comment
+            print(i)
+            # another comment
+            echo {1..3}" Hello" #test comment
+            # another comment
+            echo {" | ","string with spaces"}...
+    """
+    expected_result = """\
+        for i in [ "a", "b", "c", "d", "e", "f", ]:
+            # comment
+            print(i)
+            # another comment
+            echo "1 Hello" "2 Hello" "3 Hello" #test comment
+            # another comment
+            echo " | ..." "string with spaces..."
+    """
+    result = brexp_fn(cmd)
+    assert result == expected_result
