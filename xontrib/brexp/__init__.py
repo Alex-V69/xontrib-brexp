@@ -20,7 +20,7 @@ from xonsh.events import events
 from xontrib.brexp.lib import Options, SizedDict
 
 __all__ = ()
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 
 DEBUG = ""
 NORM = string.digits + string.ascii_letters
@@ -258,12 +258,6 @@ def tokenize_command(text, options=O):
             if current_word_segments:
                 words.append(current_word_segments)
                 current_word_segments = []
-            # while i < n and text[i].isspace() and text[i] != "\n":
-            #     i += 1
-            # if i < n and text[i] == "\n":
-            #     words.append([("\n", "normal")])
-            #     i += 1
-            # continue
             start = i
             while i < n and text[i].isspace():
                 i += 1
@@ -317,7 +311,6 @@ def encode(s: str, o=O):
                 return f"_{ord(s)}_"
             return s
         else:
-            # NORM = string.digits + string.ascii_letters
             if s in NORM:
                 return s
             return f"_{ord(s)}_"
@@ -599,20 +592,6 @@ def main(cmd, **_):
             final_tokens.append(word_segments[0][0])
             continue
 
-        ##############################################################
-        # Merge together 'normal' tokens that don't have 'l_brace' or
-        # 'r_brace' in them. Also add a joint 'comment' if any.
-        # if not any(
-        #     o.l_brace in seg[0] and o.r_brace in seg[0]
-        #     for seg in word_segments
-        #     if seg[1] != "quoted"
-        # ):
-        #     final_tokens.append("".join(seg[0] for seg in word_segments))
-        #     continue
-        # Looks like this condition can never be True or have more than
-        # 1 element.
-        ##############################################################
-
         if len(word_segments) > 1:
             merged = merge_tokens(word_segments, o=o)
             if merged is not None:
@@ -688,7 +667,6 @@ def _disable_history():
 
 
 # @events.on_pre_prompt - doesn't work here!
-# @events.on_postcommand
 @events.on_pre_prompt_format
 def _on_postcommand(**kw):
     """
@@ -702,10 +680,29 @@ def _on_postcommand(**kw):
         XSH.env.update(XONTRIB_BREXP_STATE_RESTORE_HISTORY=False)
 
 
+# This doesn't fire after exception:
+@events.on_postcommand
+def _on_postcommand(
+    cmd: str, rtn: int, out: str or None, ts: list
+) -> None:
+    """
+    resets state and enables history again after prompt returns
+    """
+
+    orig = XSH.env.get("XONTRIB_BREXP_STATE_LST_CMD")
+    if XSH.env.get("XONTRIB_BREXP_STATE_RESTORE_HISTORY"):
+        XSH.history.remember_history = True
+        XSH.env.update(XONTRIB_BREXP_STATE_RESTORE_HISTORY=False)
+        hist = XSH.history
+        hist.append(
+            dict(inp=(orig.strip() or cmd), rtn=rtn, out=out, ts=ts)
+        )
+
+
 # @events.on_pre_cmdloop and @events.on_post_init
 # run once per new session, after init
-# @events.on_post_init
-@events.on_pre_cmdloop  # testing
+# [TODO] check if one of them fires in non-interactive sessions
+@events.on_pre_cmdloop
 def _on_post_init(**kw):
     """
     loads settings from config and
@@ -721,16 +718,6 @@ def _on_post_init(**kw):
             print("", end="", file=f)
 
 
-# These don't fire after exception:
-# @events.on_precommand
-# @events.on_postcommand
-
-
-# These fire after exception:
-# @events.on_pre_prompt_format
-# @events.on_pre_prompt
-
-
 def _on_precommand(cmd):
     if DEBUG:
         with open(DEBUG, "a") as f:
@@ -739,3 +726,13 @@ def _on_precommand(cmd):
 
 if DEBUG:
     XSH.builtins.events.on_precommand(_on_precommand)
+
+
+# These don't fire after exception:
+# @events.on_precommand
+# @events.on_postcommand
+
+
+# These fire after exception:
+# @events.on_pre_prompt_format
+# @events.on_pre_prompt
