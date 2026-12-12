@@ -162,7 +162,7 @@ If you are a veteran of brace expansion and know how to achieve the same with ju
 * **Buffer size limits:** Expansion runs in a `prompt_toolkit` buffer with a finite capacity. Large expansions can easily hit that limit:
 
   ```sh
-  echo \ {a..z}{a..z}{a..z}
+  echo {a..z}{a..z}{a..z}
   # Produces several screens of text without empty lines
   ```
 
@@ -180,8 +180,6 @@ If you are a veteran of brace expansion and know how to achieve the same with ju
   # Add spaces after commas to avoid collision:
   my_collection = {foo, bar, baz}
   ```
-
- * **Missing history entries:** Present implementation disables history before it returns the expansion result (if there was something to expand) and re-enables it later. It is not completely intended. It should remove the expansion result only - not the original command. If you know an elegant solution to this problem, please let me know or submit a PR.
 
 ## Development
 Contributions, bug reports, and suggestions on project structure and best development practices are very welcome—this is my first open-source release, so constructive feedback is always appreciated.
