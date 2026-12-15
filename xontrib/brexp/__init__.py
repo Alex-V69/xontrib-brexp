@@ -20,7 +20,7 @@ from xonsh.events import events
 from xontrib.brexp.lib import Options, SizedDict
 
 __all__ = ()
-__version__ = "1.0.1"
+__version__ = "1.1.1"
 
 DEBUG = ""
 NORM = string.digits + string.ascii_letters
