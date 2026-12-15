@@ -423,6 +423,22 @@ def merge_tokens(toks: list, o=O) -> list:
     into a single 'normal' element.
     If expansion is possible, return merged result, else return None.
     """
+
+    def escape_brace_chars(text: str) -> str:
+        m = len(text)
+        i = 0
+        mtext = []
+        control_chars = set(
+            [o.l_brace, o.r_brace, o.comma, o.seq[0], o.seq[-1], o.escape]
+        )
+        while i < m:
+            if text[i] in control_chars:
+                mtext.append(o.escape + text[i])
+            else:
+                mtext.append(text[i])
+            i += 1
+        return "".join(mtext)
+
     result = []
     brace_els = []
     q_prefix = set()
@@ -446,7 +462,7 @@ def merge_tokens(toks: list, o=O) -> list:
                 if i >= 3:
                     break
             unquoted = prefixless[i:-i]
-            brace_els.append((unquoted, "unquoted"))
+            brace_els.append((escape_brace_chars(unquoted), "unquoted"))
         else:
             length = len(e[0])
             index = 0

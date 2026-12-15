@@ -117,6 +117,13 @@ def test_fstring_and_literal_merging_4():
     )
 
 
+def test_expand_not_quoted_when_there_is_unquoted():
+    assert (
+        brexp_fn('echo {a,b,c}"{d,e,f}"')
+        == 'echo "a{d,e,f}" "b{d,e,f}" "c{d,e,f}"'
+    )
+
+
 # ==========================================
 # 5. Comments and Unchanged Commands
 # ==========================================
